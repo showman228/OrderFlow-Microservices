@@ -38,3 +38,7 @@ class OrderResponse(BaseModel):
     total_price: float = Field(..., description="quantity * price")
     created_at: datetime
     items: list[OrderItemResponse]
+
+
+class StorefrontOrderCreate(BaseModel):
+    items: list[OrderItemIn] = Field(..., min_length=1)

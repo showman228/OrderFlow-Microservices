@@ -1,6 +1,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Query, status
+from common.auth_client import StorefrontIdentity
 from notification_service.app.deps import SessionDep, OrderClintDep
 from notification_service.app.schemas.notification import NotificationResponse, OrderPaidNotificationCreate
 from notification_service.app.services.notification_services import NotificationService
@@ -74,4 +75,19 @@ async def create_notification_for_pay(
         order_id=payload.order_id,
         user_id=payload.user_id,
         amount=payload.amount
+    )
+
+
+storefront_router = APIRouter(prefix="/store/notifications", tags=["Storefront notifications"])
+
+
+@storefront_router.get("", response_model=list[NotificationResponse])
+async def list_my_order_notifications(
+    owner: StorefrontIdentity, db: SessionDep, order_client: OrderClintDep,
+    order_id: Annotated[int, Query(ge=1)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> list[NotificationResponse]:
+    return await NotificationService(order_client, db).get_notification_by_user_id(
+        owner.id, limit, offset, order_id=order_id,
     )

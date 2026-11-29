@@ -2,6 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Path, status
 
+from common.auth_client import StorefrontIdentity, require_owner
 from payment_service.app.deps import ProducerDep, SessionDep
 from payment_service.app.schemas.payment import PaymentCreate, PaymentResponse
 from payment_service.app.services.payment_service import PaymentService
@@ -82,3 +83,25 @@ async def cancel(
     payment_id: PaymentIdPath, db: SessionDep, producer: ProducerDep
 ) -> PaymentResponse:
     return await PaymentService(db).cancel(payment_id, producer)
+
+
+storefront_router = APIRouter(prefix="/store/payments", tags=["Storefront payments"])
+
+
+@storefront_router.get("/orders/{order_id}", response_model=PaymentResponse)
+async def read_my_payment(
+    order_id: OrderIdPath, owner: StorefrontIdentity, db: SessionDep,
+) -> PaymentResponse:
+    payment = await PaymentService(db).get_by_order_id(order_id)
+    require_owner(payment.user_id, owner)
+    return payment
+
+
+@storefront_router.post("/{payment_id}/pay", response_model=PaymentResponse)
+async def pay_my_order(
+    payment_id: PaymentIdPath, owner: StorefrontIdentity, db: SessionDep, producer: ProducerDep,
+) -> PaymentResponse:
+    service = PaymentService(db)
+    payment = await service.get_by_id(payment_id)
+    require_owner(payment.user_id, owner)
+    return await service.pay(payment_id, producer)

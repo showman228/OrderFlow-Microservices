@@ -1,9 +1,11 @@
+import httpx
+
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from payment_service.app.database import init_db
 from payment_service.app.config import settings
-from payment_service.app.routers.payment import router as payment_router
+from payment_service.app.routers.payment import router as payment_router, storefront_router
 from payment_service.app.producer import PaymentProducer
 
 
@@ -14,7 +16,9 @@ async def lifespan(app: FastAPI):
     producer = PaymentProducer(settings.RABBIT_MQ_URL, settings.payment_exchange_name)
     await producer.connect()
     app.state.payment_producer = producer
-    yield
+    async with httpx.AsyncClient(base_url=settings.USER_SERVICE_URL, timeout=5) as client:
+        app.state.identity_client = client
+        yield
     await producer.close()
 
 
@@ -30,6 +34,7 @@ app.add_middleware(
 
 
 app.include_router(payment_router)
+app.include_router(storefront_router)
 
 @app.get("/")
 async def main():

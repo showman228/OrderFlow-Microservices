@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 
 
@@ -106,3 +108,11 @@ async def test_cancel_paid_payment_returns_409(client, seeded_payments) -> None:
     response = await client.post(f"/payments/{payment.id}/cancel")
 
     assert response.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_concurrent_payment_requests_only_one_succeeds(client, seeded_payments) -> None:
+    path = f"/payments/{seeded_payments[0].id}/pay"
+    first, second = await asyncio.gather(client.post(path), client.post(path))
+
+    assert sorted([first.status_code, second.status_code]) == [200, 409]

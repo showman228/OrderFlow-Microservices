@@ -17,9 +17,9 @@ class NotificationService:
         self.crud = NotificationRepository(db)
 
     async def get_notification_by_user_id(
-        self, user_id: int, limit: int = 20, offset: int = 0
+        self, user_id: int, limit: int = 20, offset: int = 0, *, order_id: int | None = None
     ) -> list[NotificationResponse]:
-        notifs = await self.crud.get_notification_by_user_id(user_id, limit, offset)
+        notifs = await self.crud.get_notification_by_user_id(user_id, limit, offset, order_id)
         return [NotificationResponse.model_validate(notif) for notif in notifs]
 
     async def get_notification_by_id(self, notif_id: int) -> NotificationResponse:

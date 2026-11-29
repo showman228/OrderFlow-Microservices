@@ -1,4 +1,11 @@
 services:
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    ports:
+      - "127.0.0.1:8080:80"
+
   catalog_service:
     build:
       context: .
@@ -7,8 +14,6 @@ services:
     restart: unless-stopped
     env_file:
       - catalog_service/.env
-    ports:
-      - "8000:8000"
     depends_on:
       catalog_db:
         condition: service_healthy
@@ -40,8 +45,6 @@ services:
     restart: unless-stopped
     env_file:
       - order_service/.env
-    ports:
-      - "8001:8001"
     depends_on:
       order_db:
         condition: service_healthy
@@ -94,8 +97,6 @@ services:
     restart: unless-stopped
     env_file:
       - user_service/.env
-    ports:
-      - "8002:8002"
     depends_on:
       user_db:
         condition: service_healthy
@@ -127,8 +128,6 @@ services:
     restart: unless-stopped
     env_file:
       - payment_service/.env
-    ports:
-      - "8003:8003"
     depends_on:
       payment_db:
         condition: service_healthy
@@ -166,8 +165,6 @@ services:
       POSTGRES_HOST: notification_db
       POSTGRES_PORT: "5432"
       ORDER_SERVICE_URL: http://order_service:8001
-    ports:
-      - "8004:8004"
     depends_on:
       notification_db:
         condition: service_healthy
