@@ -1,9 +1,16 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Path, status
+from fastapi import APIRouter, HTTPException, Path, status
 
+from httpx import HTTPError
+
+
+from common.auth_client import StorefrontIdentity, require_owner
+from order_service.app.api_clients.payment_client import PaymentResponse
 from order_service.app.deps import CatalogClientDep, OrderProducerDep, SessionDep, CacheDep, PaymentClientDep
-from order_service.app.schemas.order import OrderCreate, OrderResponse, OrderUpdate
+from order_service.app.schemas.order import (
+    OrderCreate, OrderResponse, OrderUpdate, StorefrontOrderCreate,
+)
 from order_service.app.services.order_services import OrderService
 
 router = APIRouter(
@@ -77,3 +84,47 @@ async def delete_order(
 ) -> None:
     service = OrderService(db, catalog_client, payment_client, cache)
     await service.delete(order_id)
+
+
+storefront_router = APIRouter(prefix="/store/orders", tags=["Storefront orders"])
+
+
+@storefront_router.get("", response_model=list[OrderResponse])
+async def list_my_orders(
+    owner: StorefrontIdentity, db: SessionDep, catalog_client: CatalogClientDep,
+    payment_client: PaymentClientDep, cache: CacheDep,
+) -> list[OrderResponse]:
+    return await OrderService(db, catalog_client, payment_client, cache).get_by_user_id(owner.id)
+
+
+@storefront_router.get("/{order_id}", response_model=OrderResponse)
+async def read_my_order(
+    order_id: OrderIdPath, owner: StorefrontIdentity, db: SessionDep,
+    catalog_client: CatalogClientDep, payment_client: PaymentClientDep, cache: CacheDep,
+) -> OrderResponse:
+    order = await OrderService(db, catalog_client, payment_client, cache).get_by_id(order_id)
+    require_owner(order.user_id, owner)
+    return order
+
+
+@storefront_router.post("", status_code=status.HTTP_201_CREATED, response_model=OrderResponse)
+async def create_my_order(
+    payload: StorefrontOrderCreate, owner: StorefrontIdentity, db: SessionDep,
+    catalog_client: CatalogClientDep, payment_client: PaymentClientDep, cache: CacheDep,
+    producer: OrderProducerDep,
+) -> OrderResponse:
+    service = OrderService(db, catalog_client, payment_client, cache)
+    return await service.create(OrderCreate(user_id=owner.id, items=payload.items), producer)
+
+
+@storefront_router.post("/{order_id}/payment", response_model=PaymentResponse)
+async def prepare_my_payment(
+    order_id: OrderIdPath, owner: StorefrontIdentity, db: SessionDep,
+    catalog_client: CatalogClientDep, payment_client: PaymentClientDep, cache: CacheDep,
+) -> PaymentResponse:
+    order = await OrderService(db, catalog_client, payment_client, cache).get_by_id(order_id)
+    require_owner(order.user_id, owner)
+    try:
+        return await payment_client.create_payment(order.id, owner.id, order.total_price)
+    except HTTPError as exc:
+        raise HTTPException(503, "Payment service unavailable") from exc

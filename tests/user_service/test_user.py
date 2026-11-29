@@ -1,8 +1,5 @@
 import pytest
 
-from user_service.app.core.security import verify_password
-
-
 @pytest.mark.asyncio
 async def test_register_user(client) -> None:
     response = await client.post(
@@ -20,7 +17,7 @@ async def test_register_user(client) -> None:
     assert body["id"] == 1
     assert body["email"] == "test@mail.com"
     assert body["username"] == "bob"
-    assert verify_password("1234", body["password_hash"])
+    assert "password_hash" not in body
 
 
 @pytest.mark.asyncio

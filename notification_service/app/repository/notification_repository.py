@@ -15,16 +15,14 @@ class NotificationRepository:
         )
         return notif.scalars().one_or_none()
 
-    async def get_notification_by_user_id(self, user_id: int, limit: int = 20, offset: int = 0) -> list[Notification]:
-        notifs = await self.db.execute(
-            select(Notification)
-            .where(Notification.user_id == user_id)
-            .limit(limit)
-            .offset(offset)
-            .order_by(Notification.id.desc())
-        )
-
-        return list(notifs.scalars().all())
+    async def get_notification_by_user_id(
+        self, user_id: int, limit: int, offset: int, order_id: int | None = None,
+    ) -> list[Notification]:
+        query = select(Notification).where(Notification.user_id == user_id)
+        if order_id is not None:
+            query = query.where(Notification.order_id == order_id)
+        result = await self.db.execute(query.order_by(Notification.id.desc()).limit(limit).offset(offset))
+        return list(result.scalars().all())
 
     async def get_all_notification(self) -> list[Notification]:
         notifs = await self.db.execute(

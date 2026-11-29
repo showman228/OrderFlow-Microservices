@@ -4,6 +4,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file="notification_service/.env", extra="ignore")
 
+    USER_SERVICE_URL: str = "http://user_service:8002"
+
     DEBUG: bool = True
     APP_NAME: str = "notification_service"
 

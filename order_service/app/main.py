@@ -5,7 +5,7 @@ from order_service.app.database import init_db
 from order_service.app.config import settings
 
 from order_service.app.routers.cart import router as cart_router
-from order_service.app.routers.order import router as order_router
+from order_service.app.routers.order import router as order_router, storefront_router
 from order_service.app.api_clients.catalog_client import CatalogClient
 from order_service.app.cache.redis import RedisCache
 from order_service.app.consumer import PaymentConsumer
@@ -40,7 +40,9 @@ async def lifespan(app: FastAPI):
     app.state.payment_consumer = consumer
     
 
-    yield
+    async with httpx.AsyncClient(base_url=settings.USER_SERVICE_URL, timeout=5) as client:
+        app.state.identity_client = client
+        yield
 
     await consumer.close()
     await producer.close()
@@ -62,6 +64,7 @@ app.add_middleware(
 
 app.include_router(cart_router)
 app.include_router(order_router)
+app.include_router(storefront_router)
 
 
 @app.get("/")

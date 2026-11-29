@@ -48,9 +48,14 @@ class PaymentService:
         payment = await self._get_or_404(payment_id)
         self._ensure_status(payment, {PaymentStatus.PENDING}, "paid")
 
-        await self.crud.update_status(payment.id, PaymentStatus.PROCESSING.value)
+        started = await self.crud.transition(payment.id, PaymentStatus.PENDING, PaymentStatus.PROCESSING)
+        if started is None:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Payment already started")
+
         await asyncio.sleep(settings.PAYMENT_DELAY_SECONDS)
-        updated = await self.crud.update_status(payment.id, PaymentStatus.PAID.value)
+        updated = await self.crud.transition(payment.id, PaymentStatus.PROCESSING, PaymentStatus.PAID)
+        if updated is None:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Payment status changed")
         # передаем в consumer
         message = {
             "order_id": payment.order_id,

@@ -1,4 +1,4 @@
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from payment_service.app.models.payment import Payment
@@ -30,6 +30,15 @@ class PaymentRepository:
         return list(payments.scalars().all())
 
     async def create(self, payment_data: PaymentCreate) -> Payment:
+        # Serialize payment creation for an order, including a retry from checkout.
+        await self.db.execute(
+            select(func.pg_advisory_xact_lock(payment_data.order_id))
+        )
+        existing = await self.get_by_order_id(payment_data.order_id)
+        if existing is not None:
+            await self.db.commit()
+            return existing
+
         payment = Payment(
             order_id=payment_data.order_id,
             user_id=payment_data.user_id,
@@ -45,6 +54,18 @@ class PaymentRepository:
             return None
 
         payment.status = new_status
+        await self.db.commit()
+        return payment
+
+    async def transition(self, payment_id: int, previous: str, target: str) -> Payment | None:
+        result = await self.db.execute(
+            update(Payment)
+            .where(Payment.id == payment_id, Payment.status == previous)
+            .values(status=target)
+            .returning(Payment)
+            .execution_options(populate_existing=True)
+        )
+        payment = result.scalar_one_or_none()
         await self.db.commit()
         return payment
 
